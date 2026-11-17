@@ -43,23 +43,23 @@
           "seed": 1
         },
         {
-          "id": "al",
-          "name": "Anyone's Legend",
+          "id": "hle",
+          "name": "Hanwha Life Esports",
           "seed": 2
         },
         {
-          "id": "hle",
-          "name": "Hanwha Life Esports",
+          "id": "al",
+          "name": "Anyone's Legend",
           "seed": 3
-        },
-        {
-          "id": "t1",
-          "name": "T1",
-          "seed": 4
         },
         {
           "id": "blg",
           "name": "Bilibili Gaming",
+          "seed": 4
+        },
+        {
+          "id": "t1",
+          "name": "T1",
           "seed": 5
         },
         {
@@ -73,23 +73,23 @@
           "seed": 7
         },
         {
-          "id": "tes",
-          "name": "Top Esports",
+          "id": "tsw",
+          "name": "Team Secret Whales",
           "seed": 8
-        },
-        {
-          "id": "dk",
-          "name": "Dplus KIA",
-          "seed": 9
         },
         {
           "id": "ig",
           "name": "Invictus Gaming",
+          "seed": 9
+        },
+        {
+          "id": "tes",
+          "name": "Top Esports",
           "seed": 10
         },
         {
-          "id": "lyon",
-          "name": "LYON Gaming",
+          "id": "playin_winner",
+          "name": "Play-in Winner",
           "seed": 11
         },
         {
@@ -103,8 +103,8 @@
           "seed": 13
         },
         {
-          "id": "tsw",
-          "name": "Team Secret Whales",
+          "id": "dk",
+          "name": "Dplus KIA",
           "seed": 14
         },
         {
@@ -113,8 +113,8 @@
           "seed": 15
         },
         {
-          "id": "playin_winner",
-          "name": "Play-in Winner",
+          "id": "lyon",
+          "name": "LYON Gaming",
           "seed": 16
         }
       ]
@@ -125,43 +125,43 @@
       "type": "single_elim",
       "teams": [
         {
-          "id": "swiss_adv1",
-          "name": "Swiss Qualifier #1",
+          "id": "dk",
+          "name": "Dplus KIA",
           "seed": 1
         },
         {
-          "id": "swiss_adv2",
-          "name": "Swiss Qualifier #2",
+          "id": "tes",
+          "name": "Top Esports",
           "seed": 2
         },
         {
-          "id": "swiss_adv3",
-          "name": "Swiss Qualifier #3",
+          "id": "geng",
+          "name": "Gen.G",
           "seed": 3
         },
         {
-          "id": "swiss_adv4",
-          "name": "Swiss Qualifier #4",
+          "id": "t1",
+          "name": "T1",
           "seed": 4
         },
         {
-          "id": "swiss_adv5",
-          "name": "Swiss Qualifier #5",
+          "id": "kc",
+          "name": "Karmine Corp",
           "seed": 5
         },
         {
-          "id": "swiss_adv6",
-          "name": "Swiss Qualifier #6",
+          "id": "lyon",
+          "name": "LYON Gaming",
           "seed": 6
         },
         {
-          "id": "swiss_adv7",
-          "name": "Swiss Qualifier #7",
+          "id": "ig",
+          "name": "Invictus Gaming",
           "seed": 7
         },
         {
-          "id": "swiss_adv8",
-          "name": "Swiss Qualifier #8",
+          "id": "blg",
+          "name": "Bilibili Gaming",
           "seed": 8
         }
       ]
