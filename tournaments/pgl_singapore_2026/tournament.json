@@ -96,43 +96,43 @@
       "type": "swiss",
       "teams": [
         {
-          "id": "stage2_seed1",
-          "name": "Stage 2 Seed #1",
+          "id": "fut",
+          "name": "FUT Esports",
           "seed": 1
         },
         {
-          "id": "stage2_seed2",
-          "name": "Stage 2 Seed #2",
+          "id": "nem",
+          "name": "Nemiga Gaming",
           "seed": 2
         },
         {
-          "id": "stage2_seed3",
-          "name": "Stage 2 Seed #3",
+          "id": "g2",
+          "name": "G2 Esports",
           "seed": 3
         },
         {
-          "id": "stage2_seed4",
-          "name": "Stage 2 Seed #4",
+          "id": "1w",
+          "name": "1win",
           "seed": 4
         },
         {
-          "id": "stage2_seed5",
-          "name": "Stage 2 Seed #5",
+          "id": "navi",
+          "name": "Natus Vincere",
           "seed": 5
         },
         {
-          "id": "stage2_seed6",
-          "name": "Stage 2 Seed #6",
+          "id": "astralis",
+          "name": "Astralis",
           "seed": 6
         },
         {
-          "id": "stage2_seed7",
-          "name": "Stage 2 Seed #7",
+          "id": "mongolz",
+          "name": "The MongolZ",
           "seed": 7
         },
         {
-          "id": "stage2_seed8",
-          "name": "Stage 2 Seed #8",
+          "id": "mibr",
+          "name": "MIBR",
           "seed": 8
         },
         {
@@ -183,43 +183,43 @@
       "type": "swiss",
       "teams": [
         {
-          "id": "stage3_seed1",
-          "name": "Stage 3 Seed #1",
+          "id": "mouz",
+          "name": "MOUZ",
           "seed": 1
         },
         {
-          "id": "stage3_seed2",
-          "name": "Stage 3 Seed #2",
+          "id": "vitality",
+          "name": "Team Vitality",
           "seed": 2
         },
         {
-          "id": "stage3_seed3",
-          "name": "Stage 3 Seed #3",
+          "id": "furia",
+          "name": "FURIA",
           "seed": 3
         },
         {
-          "id": "stage3_seed4",
-          "name": "Stage 3 Seed #4",
+          "id": "aurora",
+          "name": "Aurora",
           "seed": 4
         },
         {
-          "id": "stage3_seed5",
-          "name": "Stage 3 Seed #5",
+          "id": "spirit",
+          "name": "Team Spirit",
           "seed": 5
         },
         {
-          "id": "stage3_seed6",
-          "name": "Stage 3 Seed #6",
+          "id": "betboom",
+          "name": "BetBoom Team",
           "seed": 6
         },
         {
-          "id": "stage3_seed7",
-          "name": "Stage 3 Seed #7",
+          "id": "falcons",
+          "name": "Team Falcons",
           "seed": 7
         },
         {
-          "id": "stage3_seed8",
-          "name": "Stage 3 Seed #8",
+          "id": "legacy",
+          "name": "Legacy",
           "seed": 8
         },
         {
@@ -270,47 +270,46 @@
       "type": "single_elim",
       "teams": [
         {
-          "id": "stage3_adv1",
-          "name": "Stage 3 Qualifier #1",
+          "id": "g2",
+          "name": "G2 Esports",
           "seed": 1
         },
         {
-          "id": "stage3_adv2",
-          "name": "Stage 3 Qualifier #2",
+          "id": "vitality",
+          "name": "Team Vitality",
           "seed": 2
         },
         {
-          "id": "stage3_adv3",
-          "name": "Stage 3 Qualifier #3",
+          "id": "furia",
+          "name": "FURIA",
           "seed": 3
         },
         {
-          "id": "stage3_adv4",
-          "name": "Stage 3 Qualifier #4",
+          "id": "fut",
+          "name": "FUT Esports",
           "seed": 4
         },
         {
-          "id": "stage3_adv5",
-          "name": "Stage 3 Qualifier #5",
+          "id": "navi",
+          "name": "Natus Vincere",
           "seed": 5
         },
         {
-          "id": "stage3_adv6",
-          "name": "Stage 3 Qualifier #6",
+          "id": "spirit",
+          "name": "Team Spirit",
           "seed": 6
         },
         {
-          "id": "stage3_adv7",
-          "name": "Stage 3 Qualifier #7",
+          "id": "1w",
+          "name": "1win",
           "seed": 7
         },
         {
-          "id": "stage3_adv8",
-          "name": "Stage 3 Qualifier #8",
+          "id": "nip",
+          "name": "Ninjas in Pyjamas",
           "seed": 8
         }
       ]
     }
   ]
 }
-

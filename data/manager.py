@@ -13,6 +13,10 @@ from PyQt6.QtCore import QObject, pyqtSignal, QFileSystemWatcher
 from engine.swiss import (
     compute_swiss_state, SwissState, MatchInfo, get_final_standings
 )
+from engine.hltv import (
+    HLTV_CATEGORIES, HLTV_SLOT_COUNTS, is_placeholder_team_id,
+    empty_hltv_stage_picks, normalize_hltv_stage_picks, score_hltv_stage,
+)
 from engine.bracket import compute_bracket_state, BracketState
 from engine.double_elim import compute_double_elim_state, DoubleElimState
 from engine.group_stage import compute_group_state, GroupState, score_group_picks, score_gsl_group_picks
@@ -57,11 +61,13 @@ class TournamentManager(QObject):
             self._watcher = None
 
         self._stage_state_cache = {}
+        self._actual_swiss_cache = {}
         self._actual_results = {}
         self._load_all(watch=watch)
 
     def _clear_cache(self) -> None:
         self._stage_state_cache.clear()
+        self._actual_swiss_cache.clear()
         self._actual_results.clear()
 
     # ── Loading / saving ─────────────────────────────────────────────────────
@@ -849,10 +855,279 @@ class TournamentManager(QObject):
                     if m.match_id in self._picks and self._picks[m.match_id].get("locked"):
                         self._picks[m.match_id]["locked"] = False
 
+    # ── HLTV Pick'Em ──────────────────────────────────────────────────────────
+
+    @property
+    def has_hltv_pickem(self) -> bool:
+        """True for CS tournaments that have Swiss stages eligible for HLTV Pick'Em."""
+        return self.game == "cs" and len(self.get_hltv_stages()) >= 1
+
+    def get_hltv_stages(self) -> List[dict]:
+        """Return up to the first 3 Swiss stages (Stage 1, Stage 2, Stage 3)."""
+        return [s for s in self.stages if s.get("type") == "swiss"][:3]
+
+    def _collect_actual_round_winners(
+        self,
+        stage_id: str,
+        matches: List[MatchInfo],
+        matched_indices: Dict[str, tuple],
+    ) -> Dict[str, str]:
+        """Collect ONLY real results.json winners for a list of Swiss matches."""
+        winners: Dict[str, str] = {}
+        stage_results = self._results.get(stage_id, {})
+
+        for m in matches:
+            rnd_key = f"round_{m.round_num}"
+            results_list = []
+            if isinstance(stage_results, list):
+                results_list = stage_results
+                list_key = "flat"
+            elif isinstance(stage_results, dict):
+                results_list = stage_results.get(rnd_key, [])
+                list_key = rnd_key
+            else:
+                list_key = "flat"
+
+            used_indices = {idx for (k, idx) in matched_indices.values() if k == list_key}
+            for idx, r in enumerate(results_list):
+                if idx in used_indices:
+                    continue
+                w = r.get("winner", "")
+                lo = r.get("loser", "")
+                if w in (m.team1_id, m.team2_id) and lo in (m.team1_id, m.team2_id):
+                    winners[m.match_id] = w
+                    matched_indices[m.match_id] = (list_key, idx)
+                    break
+
+        return winners
+
+    def _resolve_actual_dynamic_teams(self, teams: List[dict]) -> List[dict]:
+        """Resolve *_advN slots strictly from actual results.json (never user picks)."""
+        resolved_teams = []
+        for team in teams:
+            tid = team["id"]
+            if "_adv" in tid:
+                parts = tid.split("_adv")
+                if len(parts) == 2 and parts[1].isdigit():
+                    prev_stage_id = parts[0]
+                    idx = int(parts[1]) - 1
+                    prev_state = self.compute_actual_swiss_state(prev_stage_id)
+                    if prev_state and self.is_swiss_stage_actually_finished(prev_stage_id):
+                        advancing = self._get_advancing_teams_from_state(prev_state)
+                        if idx < len(advancing):
+                            resolved_teams.append({
+                                "id": advancing[idx]["id"],
+                                "name": advancing[idx]["name"],
+                                "seed": team["seed"],
+                                "logo_url": advancing[idx].get("logo_url", ""),
+                            })
+                            continue
+            resolved_teams.append(team)
+        return resolved_teams
+
+    def compute_actual_swiss_state(self, stage_id: str) -> Optional[SwissState]:
+        """Compute Swiss state strictly from results.json (ignoring match picks)."""
+        if stage_id in self._actual_swiss_cache:
+            return self._actual_swiss_cache[stage_id]
+
+        stage_config = next(
+            (s for s in self.stages if s["id"] == stage_id and s.get("type") == "swiss"),
+            None,
+        )
+        if not stage_config:
+            return None
+
+        resolved_teams = self._resolve_actual_dynamic_teams(stage_config.get("teams", []))
+
+        manual_pairings = (self.game == "lol")
+        if "manual_pairings" in stage_config:
+            manual_pairings = bool(stage_config["manual_pairings"])
+        elif "manual_draws" in stage_config or "manual_rounds" in stage_config:
+            manual_pairings = bool(
+                stage_config.get("manual_draws") or stage_config.get("manual_rounds")
+            )
+        manual_rounds = self._extract_manual_swiss_rounds(stage_id, stage_config)
+
+        collected: Dict[str, str] = {}
+        matched_indices: Dict[str, tuple] = {}
+
+        for _ in range(6):
+            state = compute_swiss_state(
+                stage_id, resolved_teams, collected,
+                manual_pairings=manual_pairings,
+                manual_rounds=manual_rounds,
+            )
+            prev_size = len(collected)
+            for rnd_matches in state.rounds:
+                new_w = self._collect_actual_round_winners(stage_id, rnd_matches, matched_indices)
+                for mid, w in new_w.items():
+                    if mid not in collected:
+                        collected[mid] = w
+            if len(collected) == prev_size:
+                break
+
+        final_state = compute_swiss_state(
+            stage_id, resolved_teams, collected,
+            manual_pairings=manual_pairings,
+            manual_rounds=manual_rounds,
+        )
+        self._actual_swiss_cache[stage_id] = final_state
+        return final_state
+
+    def is_swiss_stage_actually_finished(self, stage_id: str) -> bool:
+        """True iff all teams in the Swiss stage have finished (advanced or eliminated) in results.json."""
+        state = self.compute_actual_swiss_state(stage_id)
+        if not state or not state.teams:
+            return False
+        if any(is_placeholder_team_id(tid) for tid in state.teams):
+            return False
+        return all(t.status != "active" for t in state.teams.values())
+
+    def has_round1_results(self, stage_id: str) -> bool:
+        """True if results.json already contains at least one Round 1 result for stage_id."""
+        stage_results = self._results.get(stage_id)
+        if isinstance(stage_results, dict):
+            r1 = stage_results.get("round_1")
+            return isinstance(r1, list) and len(r1) > 0
+        if isinstance(stage_results, list):
+            return len(stage_results) > 0
+        return False
+
+    def is_hltv_stage_locked(self, stage_id: str) -> bool:
+        """HLTV picks lock once Round 1 results appear for that stage."""
+        return self.has_round1_results(stage_id)
+
+    def get_hltv_stage_teams(self, stage_id: str) -> List[Optional[dict]]:
+        """
+        Return the 16-slot team pool for an HLTV sub-stage.
+
+        Rules:
+          - Stage 2 & Stage 3 remain completely empty ([None] * 16) until the
+            preceding Swiss stage has fully finished in results.json.
+          - Any unresolved placeholder team ID (e.g. "stage2_seed1", "stage1_adv1")
+            is returned as None so the UI renders an empty tile.
+        """
+        hltv_stages = self.get_hltv_stages()
+        stage_idx = next((i for i, s in enumerate(hltv_stages) if s["id"] == stage_id), None)
+        if stage_idx is None:
+            return [None] * 16
+
+        if stage_idx > 0:
+            prev_stage_id = hltv_stages[stage_idx - 1]["id"]
+            if not self.is_swiss_stage_actually_finished(prev_stage_id):
+                return [None] * 16
+
+        stage_config = hltv_stages[stage_idx]
+        resolved = self._resolve_actual_dynamic_teams(stage_config.get("teams", []))
+        pool: List[Optional[dict]] = []
+        for team in resolved[:16]:
+            if is_placeholder_team_id(team.get("id")):
+                pool.append(None)
+            else:
+                pool.append(team)
+        while len(pool) < 16:
+            pool.append(None)
+        return pool
+
+    def get_hltv_picks(self, stage_id: str) -> Dict[str, List[Optional[str]]]:
+        """Return normalized HLTV picks dict for stage_id."""
+        hltv_root = self._picks.get("hltv", {})
+        raw = hltv_root.get(stage_id) if isinstance(hltv_root, dict) else None
+        return normalize_hltv_stage_picks(raw)
+
+    def _save_hltv_stage_picks(
+        self, stage_id: str, picks: Dict[str, List[Optional[str]]]
+    ) -> None:
+        if not isinstance(self._picks.get("hltv"), dict):
+            self._picks["hltv"] = {}
+        self._picks["hltv"][stage_id] = picks
+        self._save_picks()
+        self.update_cache()
+        self.state_changed.emit()
+
+    def set_hltv_slot(
+        self, stage_id: str, category: str, slot_idx: int, team_id: Optional[str]
+    ) -> bool:
+        """Assign (or clear with None) a team in a specific HLTV slot."""
+        if self.is_hltv_stage_locked(stage_id):
+            return False
+        if category not in HLTV_SLOT_COUNTS:
+            return False
+        if slot_idx < 0 or slot_idx >= HLTV_SLOT_COUNTS[category]:
+            return False
+
+        picks = self.get_hltv_picks(stage_id)
+        if team_id:
+            # Remove team_id from any existing slot in this stage (move semantics)
+            for cat in HLTV_CATEGORIES:
+                for i, tid in enumerate(picks[cat]):
+                    if tid == team_id:
+                        picks[cat][i] = None
+        picks[category][slot_idx] = team_id
+        self._save_hltv_stage_picks(stage_id, picks)
+        return True
+
+    def swap_hltv_slots(
+        self,
+        stage_id: str,
+        src_cat: str,
+        src_idx: int,
+        dst_cat: str,
+        dst_idx: int,
+    ) -> bool:
+        """Move or swap teams between two HLTV slots within the same stage."""
+        if self.is_hltv_stage_locked(stage_id):
+            return False
+        if src_cat not in HLTV_SLOT_COUNTS or dst_cat not in HLTV_SLOT_COUNTS:
+            return False
+        if not (0 <= src_idx < HLTV_SLOT_COUNTS[src_cat]):
+            return False
+        if not (0 <= dst_idx < HLTV_SLOT_COUNTS[dst_cat]):
+            return False
+        if src_cat == dst_cat and src_idx == dst_idx:
+            return False
+
+        picks = self.get_hltv_picks(stage_id)
+        picks[src_cat][src_idx], picks[dst_cat][dst_idx] = (
+            picks[dst_cat][dst_idx],
+            picks[src_cat][src_idx],
+        )
+        self._save_hltv_stage_picks(stage_id, picks)
+        return True
+
+    def clear_hltv_stage(self, stage_id: str) -> bool:
+        """Clear all 10 HLTV slots for stage_id."""
+        if self.is_hltv_stage_locked(stage_id):
+            return False
+        self._save_hltv_stage_picks(stage_id, empty_hltv_stage_picks())
+        return True
+
+    def get_hltv_stage_score(self, stage_id: str) -> Tuple[int, int]:
+        """Return (correct, decided_total) for one HLTV sub-stage (max 10)."""
+        actual_state = self.compute_actual_swiss_state(stage_id)
+        actual_teams = actual_state.teams if actual_state else {}
+        return score_hltv_stage(self.get_hltv_picks(stage_id), actual_teams)
+
+    def get_hltv_accuracy_stats(self) -> Tuple[int, int, float]:
+        """Return combined (correct, decided_total, pct) across all HLTV stages (max 30)."""
+        if not self.has_hltv_pickem:
+            return 0, 0, 0.0
+        total_correct = 0
+        total_decided = 0
+        for stage in self.get_hltv_stages():
+            c, t = self.get_hltv_stage_score(stage["id"])
+            total_correct += c
+            total_decided += t
+        pct = (total_correct / total_decided * 100.0) if total_decided else 0.0
+        return total_correct, total_decided, pct
+
     # ── Accuracy ──────────────────────────────────────────────────────────────
 
     def get_accuracy_stats(self, stage_id: Optional[str] = None) -> Tuple[int, int, float]:
         """Returns (correct, total, percentage) for a single stage (if stage_id provided) or overall."""
+        if stage_id == "hltv":
+            return self.get_hltv_accuracy_stats()
+
         correct_sum = 0.0
         total_sum = 0.0
         for stage in self.stages:
@@ -890,6 +1165,12 @@ class TournamentManager(QObject):
                         total_sum += 1
                         if picked == actual:
                             correct_sum += 1
+
+        # Include HLTV Pick'Em points in overall tournament accuracy
+        if stage_id is None and self.has_hltv_pickem:
+            hltv_c, hltv_t, _ = self.get_hltv_accuracy_stats()
+            correct_sum += hltv_c
+            total_sum += hltv_t
 
         correct = int(round(correct_sum))
         total = int(round(total_sum))

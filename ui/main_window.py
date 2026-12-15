@@ -30,6 +30,7 @@ from ui.bracket_view import BracketView
 from ui.double_elim_view import DoubleElimView
 from ui.group_stage_view import GroupStageView
 from ui.wc_bracket_view import WCBracketView
+from ui.hltv_view import HLTVView
 from ui.utils import set_prop
 
 
@@ -49,6 +50,7 @@ class MainWindow(QMainWindow):
         self.manager: Optional[TournamentManager] = None
         self._current_stage_idx: int = 0
         self._stage_tab_buttons: List[QPushButton] = []
+        self._tab_specs: List[tuple] = []  # ("stage", stage_dict) | ("hltv", None)
         self._current_view: Optional[QWidget] = None
         self._stage_views = {}
         self._stages_needing_refresh = set()
@@ -252,6 +254,7 @@ class MainWindow(QMainWindow):
             if item.widget():
                 item.widget().deleteLater()
         self._stage_tab_buttons.clear()
+        self._tab_specs.clear()
 
         if not self.manager:
             return
@@ -262,11 +265,21 @@ class MainWindow(QMainWindow):
             btn.clicked.connect(lambda checked, idx=i: self._show_stage(idx))
             self._tab_layout.insertWidget(i, btn)
             self._stage_tab_buttons.append(btn)
+            self._tab_specs.append(("stage", stage))
+
+        if self.manager.has_hltv_pickem:
+            idx = len(self._tab_specs)
+            btn = QPushButton("HLTV")
+            btn.setObjectName("stage-tab")
+            btn.clicked.connect(lambda checked, i=idx: self._show_stage(i))
+            self._tab_layout.insertWidget(idx, btn)
+            self._stage_tab_buttons.append(btn)
+            self._tab_specs.append(("hltv", None))
 
     def _show_stage(self, idx: int) -> None:
         if not self.manager:
             return
-        if idx >= len(self.manager.stages):
+        if idx >= len(self._tab_specs):
             return
 
         self._current_stage_idx = idx
@@ -284,8 +297,11 @@ class MainWindow(QMainWindow):
                     view.refresh()
                 self._stages_needing_refresh.discard(idx)
         else:
-            stage = self.manager.stages[idx]
-            if stage["type"] == "swiss":
+            kind, stage = self._tab_specs[idx]
+            if kind == "hltv":
+                view = HLTVView(self.manager, self._cache_dir)
+                view.state_changed.connect(self._update_accuracy)
+            elif stage["type"] == "swiss":
                 view = SwissView(self.manager, stage, self._cache_dir)
                 view.state_changed.connect(self._update_accuracy)
             elif stage["type"] == "single_elim":
@@ -326,9 +342,9 @@ class MainWindow(QMainWindow):
 
     def _on_state_changed(self) -> None:
         """Called when results.json changes or a pick is made."""
-        # Mark all other stages as needing refresh
+        # Mark all other stages (including HLTV) as needing refresh
         if self.manager:
-            for i in range(len(self.manager.stages)):
+            for i in range(len(self._tab_specs)):
                 if i != self._current_stage_idx:
                     self._stages_needing_refresh.add(i)
 
@@ -348,8 +364,9 @@ class MainWindow(QMainWindow):
 
         # Stage accuracy (current tab only)
         stage_id = None
-        if self._current_stage_idx < len(self.manager.stages):
-            stage_id = self.manager.stages[self._current_stage_idx]["id"]
+        if self._current_stage_idx < len(self._tab_specs):
+            kind, stage = self._tab_specs[self._current_stage_idx]
+            stage_id = "hltv" if kind == "hltv" else stage["id"]
 
         stage_correct, stage_total, stage_pct = self.manager.get_accuracy_stats(stage_id=stage_id)
         event_correct, event_total, event_pct = self.manager.get_accuracy_stats()
